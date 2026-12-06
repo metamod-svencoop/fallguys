@@ -5,6 +5,7 @@
 #include <deque>
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <cstdint>
 
 #include <btBulletDynamicsCommon.h>
@@ -15,6 +16,7 @@
 #include <pmtrace.h>
 #include <pm_defs.h>
 #include "ehandle.h"
+#include "scoped_edict_field.h"
 
 #define INCHES_PER_METER 1 //39.3700787402f
 
@@ -1100,8 +1102,6 @@ public:
         m_has_custom_movesize = false;
         m_custom_movemins     = g_vecZero;
         m_custom_movemaxs     = g_vecZero;
-        m_backup_mins         = g_vecZero;
-        m_backup_maxs         = g_vecZero;
         m_semi_vis_mask       = 0;
         m_semiclip_to_entities.clear();
         m_pm_semiclip_to_entities.clear();
@@ -1628,6 +1628,7 @@ public:
     void StartFrame_Post(btDiscreteDynamicsWorld * world);
 
     void EndFrame(btDiscreteDynamicsWorld * world);
+    void RestoreMoveSize() noexcept;
 
     void ApplyLevelOfDetail(float distance, int* body, int* modelindex, float* scale);
 
@@ -1653,12 +1654,12 @@ private:
     float m_lod_distance2;
     float m_lod_distance3;
 
-    bool   m_super_pusher;
-    bool   m_has_custom_movesize;
-    Vector m_custom_movemins;
-    Vector m_custom_movemaxs;
-    Vector m_backup_mins;
-    Vector m_backup_maxs;
+    bool                                    m_super_pusher;
+    bool                                    m_has_custom_movesize;
+    Vector                                  m_custom_movemins;
+    Vector                                  m_custom_movemaxs;
+    std::optional<ScopedEdictField<Vector>> m_moveMinsOverride;
+    std::optional<ScopedEdictField<Vector>> m_moveMaxsOverride;
 
     int m_semi_vis_mask;
 
@@ -1793,6 +1794,7 @@ public:
     void EntityStartFrame(void);
     void EntityStartFrame_Post(void);
     void EntityEndFrame(void);
+    void RestoreEntityMoveSizes() noexcept;
     void FreeEntityPrivateData(edict_t* ent);
     bool SetAbsBox(edict_t* pent);
     bool AddToFullPack(struct entity_state_s* state, int entindex, edict_t* ent, edict_t* host, int hostflags, int player);

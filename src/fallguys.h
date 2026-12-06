@@ -1,7 +1,8 @@
 #pragma once
 
 //For Fall Guys Season 1 compatibility
-extern bool g_bIsFallGuysSeason1;
+extern bool         g_bIsFallGuysSeason1;
+extern unsigned int g_mapGeneration;
 
 //For Custom StepSound
 extern bool g_bUseCustomStepSound;
@@ -11,10 +12,13 @@ extern bool     g_bIsPushPhysics;
 extern bool     g_bIsPushMove;
 extern bool     g_bIsPushRotate;
 extern edict_t* g_PusherEntity;
-extern bool     g_bIsPushEntity;
-extern edict_t* g_PushEntity;
-extern edict_t* g_PendingEntities[512];
-extern int      g_NumPendingEntities;
+struct PushEntityContext
+{
+    edict_t* entity;
+    edict_t* pending[512];
+    int      count = 0;
+};
+extern PushEntityContext* g_pushEntityContext;
 
 extern edict_t* g_CurrentSuperPusher;
 extern vec3_t   g_CurrentSuperPusherPushingVector;

@@ -8,20 +8,18 @@
 #include "physics.h"
 
 //For Fall Guys Season 1 compatibility
-bool g_bIsFallGuysSeason1 = false;
+bool         g_bIsFallGuysSeason1 = false;
+unsigned int g_mapGeneration      = 0;
 
 //For Custom StepSound
 bool g_bUseCustomStepSound = false;
 
 //For SuperPusher Entities
-bool     g_bIsPushPhysics = false;
-bool     g_bIsPushMove    = false;
-bool     g_bIsPushRotate  = false;
-edict_t* g_PusherEntity   = NULL;
-bool     g_bIsPushEntity  = false;
-edict_t* g_PushEntity;
-edict_t* g_PendingEntities[512] = {0};
-int      g_NumPendingEntities   = 0;
+bool               g_bIsPushPhysics    = false;
+bool               g_bIsPushMove       = false;
+bool               g_bIsPushRotate     = false;
+edict_t*           g_PusherEntity      = NULL;
+PushEntityContext* g_pushEntityContext = nullptr;
 
 edict_t* g_CurrentSuperPusher              = NULL;
 vec3_t   g_CurrentSuperPusherPushingVector = g_vecZero;

@@ -4,8 +4,11 @@
 #include <GoldSrcExt/server_physics_ext.h>
 #include <GoldSrcExt/svencoop/server/playermove_ext.h>
 
+#include "scoped_edict_field.h"
+
 #include <cstddef>
 #include <iostream>
+#include <memory>
 
 using goldsrcext::GoldSrcTrace;
 
@@ -35,8 +38,68 @@ static_assert(offsetof(color24, r) == 0 && offsetof(color24, g) == 1 && offsetof
 static_assert(offsetof(texture_t, width) == 16, "texture_t::width offset mismatch");
 static_assert(offsetof(texture_t, height) == 20, "texture_t::height offset mismatch");
 
+static bool TestScopedEdictField()
+{
+    struct FrameAbort
+    {};
+    edict_t entity{};
+    entity.v.solid          = SOLID_BSP;
+    unsigned int generation = 0;
+
+    try
+    {
+        const ScopedEdictField outer(entity, &entvars_t::solid, SOLID_NOT, generation);
+        try
+        {
+            const ScopedEdictField inner(entity, &entvars_t::solid, SOLID_TRIGGER, generation);
+            throw FrameAbort{};
+        }
+        catch (const FrameAbort&)
+        {
+            if (entity.v.solid != SOLID_NOT)
+                return false;
+        }
+        throw FrameAbort{};
+    }
+    catch (const FrameAbort&)
+    {
+        if (entity.v.solid != SOLID_BSP)
+            return false;
+    }
+
+    {
+        const ScopedEdictField oldEntity(entity, &entvars_t::solid, SOLID_NOT, generation);
+        ++entity.serialnumber;
+        entity.v.solid = SOLID_TRIGGER;
+    }
+    if (entity.v.solid != SOLID_TRIGGER)
+        return false;
+
+    {
+        const ScopedEdictField oldMap(entity, &entvars_t::solid, SOLID_NOT, generation);
+        ++generation;
+        entity.v.solid = SOLID_BBOX;
+    }
+    if (entity.v.solid != SOLID_BBOX)
+        return false;
+
+    {
+        auto                   releasedEntity = std::make_unique<edict_t>();
+        const ScopedEdictField oldMap(*releasedEntity, &entvars_t::solid, SOLID_NOT, generation);
+        ++generation;
+        releasedEntity.reset();
+    }
+    return true;
+}
+
 int main()
 {
+    if (!TestScopedEdictField())
+    {
+        std::cerr << "ScopedEdictField failed to preserve entity state across unwinding or reuse.\n";
+        return 1;
+    }
+
     std::cout << "FallGuys ABI checks passed (sizeof(void*)=" << sizeof(void*)
               << ", sizeof(trace_t)=" << sizeof(trace_t)
               << ", sizeof(playermove_10152_t)=" << sizeof(playermove_10152_t)

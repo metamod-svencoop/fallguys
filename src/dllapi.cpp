@@ -44,23 +44,23 @@
 
 void NewTouch(edict_t* pentTouched, edict_t* pentOther)
 {
-    if (g_bIsPushEntity && pentTouched == g_PushEntity && g_NumPendingEntities < (int)_ARRAYSIZE(g_PendingEntities))
+    auto* push = g_pushEntityContext;
+    if (push && pentTouched == push->entity && push->count < (int)_ARRAYSIZE(push->pending))
     {
         //Player pushes another player
         if (IsEntityPushee(pentTouched) && IsEntityPushee(pentOther))
         {
             //Don't append same entity twice
-            for (int i = 0; i < g_NumPendingEntities; ++i)
+            for (int i = 0; i < push->count; ++i)
             {
-                if (g_PendingEntities[i] == pentOther)
+                if (push->pending[i] == pentOther)
                 {
                     SET_META_RESULT(MRES_IGNORED);
                     return;
                 }
             }
 
-            g_PendingEntities[g_NumPendingEntities] = pentOther;
-            g_NumPendingEntities++;
+            push->pending[push->count++] = pentOther;
 
             SET_META_RESULT(MRES_HANDLED);
             return;
@@ -266,6 +266,13 @@ void NewServerActivate(edict_t* pEdictList, int edictCount, int clientMax)
 
 void NewServerDeactivate()
 {
+    gPhysicsManager.RestoreEntityMoveSizes();
+    gPhysicsManager.SetCurrentImpactEntity(NULL, g_vecZero, g_vecZero, 0);
+    ++g_mapGeneration;
+    g_pushEntityContext   = nullptr;
+    g_bIsRunPlayerMove    = false;
+    g_iRunPlayerMoveIndex = 0;
+
     g_bIsFallGuysSeason1 = false;
 
     EnableCustomStepSound(false);

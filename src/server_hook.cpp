@@ -393,7 +393,10 @@ void OnPlayStepSound(IHookChain<void, playermove_s*, int, float, bool>* chain, v
         auto*     movevars  = EngineGetBuildNumber() >= 10152 ? reinterpret_cast<playermove_10152_t*>(pmoveRaw)->movevars : reinterpret_cast<playermove_t*>(pmoveRaw)->movevars;
         const int footsteps = movevars->footsteps;
         movevars->footsteps = 1;
-        const ScopeExit restoreFootsteps([=] { movevars->footsteps = footsteps; });
+        const ScopeExit restoreFootsteps([=, generation = g_mapGeneration] {
+            if (generation == g_mapGeneration)
+                movevars->footsteps = footsteps;
+        });
         chain->CallNext(pmoveRaw, iType, flVolume, bIsJump);
     }
     else
