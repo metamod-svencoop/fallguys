@@ -150,11 +150,32 @@ HookHandle g_hPushMoveHook      = kInvalidHookHandle;
 HookHandle g_hPushRotateHook    = kInvalidHookHandle;
 HookHandle g_hWriteMovevarsHook = kInvalidHookHandle;
 
+void DispatchSuperPusherTouch(const vec3_t& push, edict_t* entity)
+{
+    const ScopeExit restorePusher([previousEntity = g_CurrentSuperPusher, previousVector = g_CurrentSuperPusherPushingVector] {
+        g_CurrentSuperPusher              = previousEntity;
+        g_CurrentSuperPusherPushingVector = previousVector;
+    });
+    g_CurrentSuperPusherPushingVector = push;
+    g_CurrentSuperPusher              = g_PusherEntity;
+    gpGamedllFuncs->dllapi_table->pfnTouch(g_PusherEntity, entity);
+}
+
 void OnSV_Physics(IHookChain<void, double>* chain, void* /*userData*/, double frametime)
 {
+    bool            frameCompleted = false;
+    const ScopeExit restoreFrameState([&] {
+        if (!frameCompleted)
+        {
+            gPhysicsManager.RestoreEntityMoveSizes();
+            g_bIsRunPlayerMove    = false;
+            g_iRunPlayerMoveIndex = 0;
+        }
+    });
     chain->CallNext(frametime);
 
     gPhysicsManager.EntityEndFrame();
+    frameCompleted = true;
 }
 
 void OnSV_PushEntity(IHookChain<void, edict_s*, const float*, GoldSrcTrace*>* chain, void* /*userData*/, edict_s* ent, const float* push, GoldSrcTrace* outTrace)
@@ -164,41 +185,36 @@ void OnSV_PushEntity(IHookChain<void, edict_s*, const float*, GoldSrcTrace*>* ch
         push ? push[1] : 0.0f,
         push ? push[2] : 0.0f);
 
-    g_bIsPushEntity = true;
-    g_PushEntity    = ent;
-    const ScopeExit resetPush([] {
-        g_NumPendingEntities = 0;
-        g_PushEntity         = NULL;
-        g_bIsPushEntity      = false;
-    });
+    PushEntityContext context{ent};
+    const ScopeExit   restorePush([previous = g_pushEntityContext] { g_pushEntityContext = previous; });
+    g_pushEntityContext = &context;
 
     // Here we collect players in NewTouch and add them into pending queue.
     chain->CallNext(ent, push, outTrace);
 
     // Do the push job for all players
-    for (int i = 0; i < g_NumPendingEntities; ++i)
+    for (int i = 0; i < context.count; ++i)
     {
-        auto pPendingEntity = g_PendingEntities[i];
+        auto pPendingEntity = context.pending[i];
 
-        g_PushEntity = pPendingEntity;
+        context.entity = pPendingEntity;
 
         chain->CallOriginal(pPendingEntity, push, nullptr);
     }
 
     // Add me into pending queue at final stage to commit the SuperPusher touch callback
-    if (g_NumPendingEntities < (int)_ARRAYSIZE(g_PendingEntities))
+    if (context.count < (int)_ARRAYSIZE(context.pending))
     {
-        g_PendingEntities[g_NumPendingEntities] = ent;
-        g_NumPendingEntities++;
+        context.pending[context.count++] = ent;
     }
 
     // Commit the transaction
     if ((g_bIsPushMove || g_bIsPushRotate) &&
         gPhysicsManager.IsEntitySuperPusher(g_PusherEntity))
     {
-        for (int i = 0; i < g_NumPendingEntities; ++i)
+        for (int i = 0; i < context.count; ++i)
         {
-            auto pPendingEntity = g_PendingEntities[i];
+            auto pPendingEntity = context.pending[i];
 
             if (IsEntityPushee(pPendingEntity) && pPendingEntity->v.groundentity != g_PusherEntity)
             {
@@ -249,28 +265,20 @@ void OnSV_PushEntity(IHookChain<void, edict_s*, const float*, GoldSrcTrace*>* ch
                 }
                 else
                 {
-                    g_CurrentSuperPusherPushingVector = pushVec;
-                    g_CurrentSuperPusher              = g_PusherEntity;
-                    const ScopeExit resetSuperPusher([] { g_CurrentSuperPusher = NULL; });
-
-                    gpGamedllFuncs->dllapi_table->pfnTouch(g_PusherEntity, pPendingEntity);
+                    DispatchSuperPusherTouch(pushVec, pPendingEntity);
                 }
             }
         }
     }
     else if (g_bIsPushPhysics)
     {
-        for (int i = 0; i < g_NumPendingEntities; ++i)
+        for (int i = 0; i < context.count; ++i)
         {
-            auto pPendingEntity = g_PendingEntities[i];
+            auto pPendingEntity = context.pending[i];
 
             if (IsEntityPushee(pPendingEntity) && pPendingEntity->v.groundentity != g_PusherEntity)
             {
-                g_CurrentSuperPusherPushingVector = pushVec;
-                g_CurrentSuperPusher              = g_PusherEntity;
-                const ScopeExit resetSuperPusher([] { g_CurrentSuperPusher = NULL; });
-
-                gpGamedllFuncs->dllapi_table->pfnTouch(g_PusherEntity, pPendingEntity);
+                DispatchSuperPusherTouch(pushVec, pPendingEntity);
             }
         }
     }
@@ -278,26 +286,24 @@ void OnSV_PushEntity(IHookChain<void, edict_s*, const float*, GoldSrcTrace*>* ch
 
 void OnSV_PushMove(IHookChain<void, edict_s*, float>* chain, void* /*userData*/, edict_s* pusher, float movetime)
 {
+    const ScopeExit restorePush([previousPusher = g_PusherEntity, previousPushMove = g_bIsPushMove] {
+        g_PusherEntity = previousPusher;
+        g_bIsPushMove  = previousPushMove;
+    });
     g_bIsPushMove  = true;
     g_PusherEntity = pusher;
-
-    const ScopeExit resetPush([] {
-        g_PusherEntity = NULL;
-        g_bIsPushMove  = false;
-    });
 
     chain->CallNext(pusher, movetime);
 }
 
 int OnSV_PushRotate(IHookChain<int, edict_s*, float>* chain, void* /*userData*/, edict_s* pusher, float movetime)
 {
+    const ScopeExit restorePush([previousPusher = g_PusherEntity, previousPushRotate = g_bIsPushRotate] {
+        g_PusherEntity  = previousPusher;
+        g_bIsPushRotate = previousPushRotate;
+    });
     g_bIsPushRotate = true;
     g_PusherEntity  = pusher;
-
-    const ScopeExit resetPush([] {
-        g_PusherEntity  = NULL;
-        g_bIsPushRotate = false;
-    });
 
     return chain->CallNext(pusher, movetime);
 }
@@ -308,7 +314,10 @@ void OnSV_WriteMovevarsToClient(IHookChain<void, void*, movevars_s*>* chain, voi
     {
         const int footsteps = movevars->footsteps;
         movevars->footsteps = 0;
-        const ScopeExit restoreFootsteps([=] { movevars->footsteps = footsteps; });
+        const ScopeExit restoreFootsteps([=, generation = g_mapGeneration] {
+            if (generation == g_mapGeneration)
+                movevars->footsteps = footsteps;
+        });
 
         chain->CallNext(message, movevars);
         return;

@@ -1273,7 +1273,10 @@ void CPhysicsManager::EntityStartFrame_Post()
 void CPhysicsManager::EntityEndFrame()
 {
     if (!m_bEnabled)
+    {
+        RestoreEntityMoveSizes();
         return;
+    }
 
     for (int i = 1; i < gpGlobals->maxEntities; ++i)
     {
@@ -1290,6 +1293,44 @@ void CPhysicsManager::EntityEndFrame()
         }
     }
 }
+
+void CPhysicsManager::RestoreEntityMoveSizes() noexcept
+{
+    for (auto* body : m_gameObjects)
+    {
+        if (body)
+            body->RestoreMoveSize();
+    }
+}
+
+namespace
+{
+class ScopedImpact
+{
+public:
+    ScopedImpact(edict_t* entity, const Vector& point, const Vector& direction, float impulse)
+    {
+        m_previousEntity = gPhysicsManager.GetCurrentImpactEntity(&m_previousPoint, &m_previousDirection, &m_previousImpulse);
+        gPhysicsManager.SetCurrentImpactEntity(entity, point, direction, impulse);
+    }
+
+    ScopedImpact(const ScopedImpact&)            = delete;
+    ScopedImpact& operator=(const ScopedImpact&) = delete;
+
+    ~ScopedImpact()
+    {
+        if (m_mapGeneration == g_mapGeneration)
+            gPhysicsManager.SetCurrentImpactEntity(m_previousEntity, m_previousPoint, m_previousDirection, m_previousImpulse);
+    }
+
+private:
+    edict_t*           m_previousEntity;
+    Vector             m_previousPoint;
+    Vector             m_previousDirection;
+    float              m_previousImpulse;
+    const unsigned int m_mapGeneration = g_mapGeneration;
+};
+} // namespace
 
 void CDynamicObject::StartFrame(btDiscreteDynamicsWorld* world)
 {
@@ -1348,10 +1389,7 @@ void CDynamicObject::StartFrame_Post(btDiscreteDynamicsWorld* world)
     {
         if (gpGlobals->time > m_flImpactTime + 0.1f)
         {
-            gPhysicsManager.SetCurrentImpactEntity(m_ImpactEntity, m_ImpactPoint, m_ImpactDirection, m_flImpactImpulse);
-            const ScopeExit resetImpact([] {
-                gPhysicsManager.SetCurrentImpactEntity(NULL, g_vecZero, g_vecZero, 0);
-            });
+            const ScopedImpact impact(m_ImpactEntity, m_ImpactPoint, m_ImpactDirection, m_flImpactImpulse);
 
             gpGamedllFuncs->dllapi_table->pfnTouch(ent, m_ImpactEntity);
 
@@ -1539,23 +1577,18 @@ void CPlayerObject::EndFrame(btDiscreteDynamicsWorld* world)
                 move = (old_origin - hitent->v.origin).Normalize();
             }
 
-            int original_solid = hitent->v.solid;
-            hitent->v.solid    = SOLID_NOT;
-
             {
+                const ScopedEdictField restoreSolid(*hitent, &entvars_t::solid, SOLID_NOT, g_mapGeneration);
+                const ScopeExit        restorePush([previousPusher = g_PusherEntity, previousPushPhysics = g_bIsPushPhysics] {
+                    g_PusherEntity   = previousPusher;
+                    g_bIsPushPhysics = previousPushPhysics;
+                });
                 g_PusherEntity   = hitent;
                 g_bIsPushPhysics = true;
-                const ScopeExit resetPush([] {
-                    g_bIsPushPhysics = false;
-                    g_PusherEntity   = NULL;
-                });
 
                 if (m_ImpactEntity == hitent)
                 {
-                    gPhysicsManager.SetCurrentImpactEntity(m_ImpactEntity, m_ImpactPoint, m_ImpactDirection, m_flImpactImpulse);
-                    const ScopeExit resetImpact([] {
-                        gPhysicsManager.SetCurrentImpactEntity(NULL, g_vecZero, g_vecZero, 0);
-                    });
+                    const ScopedImpact impact(m_ImpactEntity, m_ImpactPoint, m_ImpactDirection, m_flImpactImpulse);
                     EnginePushEntity(ent, &move);
                 }
                 else
@@ -1563,8 +1596,6 @@ void CPlayerObject::EndFrame(btDiscreteDynamicsWorld* world)
                     EnginePushEntity(ent, &move);
                 }
             }
-
-            hitent->v.solid = original_solid;
 
             auto block = SV_TestEntityPositionEx(ent);
             if (block)
@@ -5277,22 +5308,20 @@ void CGameObject::StartFrame_Post(btDiscreteDynamicsWorld* world)
 
     if (HasEntityCustomMoveSize())
     {
-        m_backup_mins = ent->v.mins;
-        m_backup_maxs = ent->v.maxs;
-        ent->v.mins   = m_custom_movemins;
-        ent->v.maxs   = m_custom_movemaxs;
+        m_moveMinsOverride.emplace(*ent, &entvars_t::mins, m_custom_movemins, g_mapGeneration);
+        m_moveMaxsOverride.emplace(*ent, &entvars_t::maxs, m_custom_movemaxs, g_mapGeneration);
     }
+}
+
+void CGameObject::RestoreMoveSize() noexcept
+{
+    m_moveMaxsOverride.reset();
+    m_moveMinsOverride.reset();
 }
 
 void CGameObject::EndFrame(btDiscreteDynamicsWorld* world)
 {
-    auto ent = GetEdict();
-
-    if (HasEntityCustomMoveSize())
-    {
-        ent->v.mins = m_backup_mins;
-        ent->v.maxs = m_backup_maxs;
-    }
+    RestoreMoveSize();
 
     for (size_t i = 0; i < m_physics.size(); ++i)
     {
