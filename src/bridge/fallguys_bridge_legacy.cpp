@@ -349,7 +349,7 @@ public:
         return s_pmovevars;
     }
 
-    void PushEntity(edict_s* ent, const float push[3], GoldSrcTrace* outTrace) noexcept override
+    void PushEntity(edict_s* ent, const float push[3], GoldSrcTrace* outTrace) override
     {
         if (!ent)
             return;
@@ -357,7 +357,7 @@ public:
         m_pushEntity.InvokeWithOriginal(&CallOriginalPushEntity, ent, push, outTrace);
     }
 
-    edict_s* TestEntityPositionEx(edict_s* ent) noexcept override
+    edict_s* TestEntityPositionEx(edict_s* ent) override
     {
         if (!ent || !s_sv_areanodes)
             return nullptr;
@@ -372,12 +372,12 @@ public:
         return nullptr;
     }
 
-    void DispatchPhysics() noexcept
+    void DispatchPhysics()
     {
         m_physics.InvokeWithOriginal(&CallOriginalPhysics, GetHostFrametime());
     }
 
-    trace_t DispatchPushEntity(edict_t* ent, vec3_t* push) noexcept
+    trace_t DispatchPushEntity(edict_t* ent, vec3_t* push)
     {
         GoldSrcTrace rawTrace{};
         const float  pushVec[3] = {
@@ -391,17 +391,17 @@ public:
         return result;
     }
 
-    void DispatchPushMove(edict_t* pusher, float movetime) noexcept
+    void DispatchPushMove(edict_t* pusher, float movetime)
     {
         m_pushMove.InvokeWithOriginal(s_orig_SV_PushMove, pusher, movetime);
     }
 
-    int DispatchPushRotate(edict_t* pusher, float movetime) noexcept
+    int DispatchPushRotate(edict_t* pusher, float movetime)
     {
         return m_pushRotate.InvokeWithOriginal(s_orig_SV_PushRotate, pusher, movetime);
     }
 
-    void DispatchWriteMovevars(void* message) noexcept
+    void DispatchWriteMovevars(void* message)
     {
         m_writeMovevars.InvokeWithOriginal(&CallOriginalWriteMovevars, message, s_pmovevars);
     }
@@ -493,16 +493,14 @@ static fnLegacy_RegisterSCScriptColor24   s_pfn_RegisterSCScriptColor24    = NUL
 static hook_t* s_hook_CPlayerMove_PlayStepSound = NULL;
 static hook_t* s_hook_PM_PlaySoundFX_SERVER     = NULL;
 
-static void* s_activeLegacyPlayerMoveThis = NULL;
-
-static void CallOriginalPlayStepSound(playermove_s* /*pmove*/, int iType, float flVolume, bool bIsJump)
+static void CallOriginalPlayStepSound(void* pthis, playermove_s* /*pmove*/, int iType, float flVolume, bool bIsJump)
 {
-    if (s_orig_CPlayerMove_PlayStepSound && s_activeLegacyPlayerMoveThis)
+    if (s_orig_CPlayerMove_PlayStepSound && pthis)
     {
 #if defined(_WIN32) && !defined(_WIN64)
         const int dummy = 0;
 #endif
-        s_orig_CPlayerMove_PlayStepSound(s_activeLegacyPlayerMoveThis, SC_SERVER_PASS_DUMMYARG iType, flVolume, bIsJump);
+        s_orig_CPlayerMove_PlayStepSound(pthis, SC_SERVER_PASS_DUMMYARG iType, flVolume, bIsJump);
     }
 }
 
@@ -543,16 +541,13 @@ public:
         return m_playSoundFX.Unregister(h);
     }
 
-    void DispatchPlayStepSound(void* pthis, int iType, float flVolume, bool bIsJump) noexcept
+    void DispatchPlayStepSound(void* pthis, int iType, float flVolume, bool bIsJump)
     {
-        playermove_s* pm             = *reinterpret_cast<playermove_s**>(static_cast<char*>(pthis) + 0x460);
-        void*         prevTarget     = s_activeLegacyPlayerMoveThis;
-        s_activeLegacyPlayerMoveThis = pthis;
-        m_playStepSound.InvokeWithOriginal(&CallOriginalPlayStepSound, pm, iType, flVolume, bIsJump);
-        s_activeLegacyPlayerMoveThis = prevTarget;
+        playermove_s* pm = *reinterpret_cast<playermove_s**>(static_cast<char*>(pthis) + 0x460);
+        m_playStepSound.InvokeWithOriginalContext(&CallOriginalPlayStepSound, pthis, pm, iType, flVolume, bIsJump);
     }
 
-    void DispatchPlaySoundFX(int playerindex, vec3_t* origin, int type, const char* sound, float vol, float att, int flags, int pitch) noexcept
+    void DispatchPlaySoundFX(int playerindex, vec3_t* origin, int type, const char* sound, float vol, float att, int flags, int pitch)
     {
         m_playSoundFX.InvokeWithOriginal(&CallOriginalPlaySoundFX, playerindex, reinterpret_cast<float*>(origin), type, sound, vol, att, flags, pitch);
     }

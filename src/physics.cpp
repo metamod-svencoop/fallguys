@@ -11,6 +11,7 @@
 
 #include "physics.h"
 #include "ehandle.h"
+#include "scope_exit.h"
 
 extern edict_t* r_worldentity;
 extern model_t* r_worldmodel;
@@ -1348,10 +1349,11 @@ void CDynamicObject::StartFrame_Post(btDiscreteDynamicsWorld* world)
         if (gpGlobals->time > m_flImpactTime + 0.1f)
         {
             gPhysicsManager.SetCurrentImpactEntity(m_ImpactEntity, m_ImpactPoint, m_ImpactDirection, m_flImpactImpulse);
+            const ScopeExit resetImpact([] {
+                gPhysicsManager.SetCurrentImpactEntity(NULL, g_vecZero, g_vecZero, 0);
+            });
 
             gpGamedllFuncs->dllapi_table->pfnTouch(ent, m_ImpactEntity);
-
-            gPhysicsManager.SetCurrentImpactEntity(NULL, g_vecZero, g_vecZero, 0);
 
             m_flImpactTime = gpGlobals->time;
         }
@@ -1540,24 +1542,27 @@ void CPlayerObject::EndFrame(btDiscreteDynamicsWorld* world)
             int original_solid = hitent->v.solid;
             hitent->v.solid    = SOLID_NOT;
 
-            g_PusherEntity   = hitent;
-            g_bIsPushPhysics = true;
-
-            if (m_ImpactEntity == hitent)
             {
-                gPhysicsManager.SetCurrentImpactEntity(m_ImpactEntity, m_ImpactPoint, m_ImpactDirection, m_flImpactImpulse);
+                g_PusherEntity   = hitent;
+                g_bIsPushPhysics = true;
+                const ScopeExit resetPush([] {
+                    g_bIsPushPhysics = false;
+                    g_PusherEntity   = NULL;
+                });
 
-                EnginePushEntity(ent, &move);
-
-                gPhysicsManager.SetCurrentImpactEntity(NULL, g_vecZero, g_vecZero, 0);
+                if (m_ImpactEntity == hitent)
+                {
+                    gPhysicsManager.SetCurrentImpactEntity(m_ImpactEntity, m_ImpactPoint, m_ImpactDirection, m_flImpactImpulse);
+                    const ScopeExit resetImpact([] {
+                        gPhysicsManager.SetCurrentImpactEntity(NULL, g_vecZero, g_vecZero, 0);
+                    });
+                    EnginePushEntity(ent, &move);
+                }
+                else
+                {
+                    EnginePushEntity(ent, &move);
+                }
             }
-            else
-            {
-                EnginePushEntity(ent, &move);
-            }
-
-            g_bIsPushPhysics = false;
-            g_PusherEntity   = NULL;
 
             hitent->v.solid = original_solid;
 

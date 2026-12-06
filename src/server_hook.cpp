@@ -10,6 +10,7 @@
 #include "serverdef.h"
 #include "fallguys.h"
 #include "physics.h"
+#include "scope_exit.h"
 #include "soundengine.h"
 
 fallguys_bridge::PlayerMoveSession g_PlayerMoveSession;
@@ -375,7 +376,7 @@ void RegisterFallbackColor24(CASDocumentation* pASDoc)
     ASEXT_RegisterObjectProperty(pASDoc, "Blue component", "color24", "uint8 b", offsetof(color24, b));
 }
 
-void OnPlayStepSound(IHookChain<void, playermove_s*, int, float, bool>* chain, void* /*userData*/, playermove_s* pmoveRaw, int iType, float flVolume, bool bIsJump) noexcept
+void OnPlayStepSound(IHookChain<void, playermove_s*, int, float, bool>* chain, void* /*userData*/, playermove_s* pmoveRaw, int iType, float flVolume, bool bIsJump)
 {
     if (g_bUseCustomStepSound && pmoveRaw)
     {
@@ -389,26 +390,11 @@ void OnPlayStepSound(IHookChain<void, playermove_s*, int, float, bool>* chain, v
         if (uiFlags & 1)
             return;
 
-        if (EngineGetBuildNumber() >= 10152)
-        {
-            auto* playermove                = reinterpret_cast<playermove_10152_t*>(pmoveRaw);
-            int   footsteps                 = playermove->movevars->footsteps;
-            playermove->movevars->footsteps = 1;
-
-            chain->CallNext(pmoveRaw, iType, flVolume, bIsJump);
-
-            playermove->movevars->footsteps = footsteps;
-        }
-        else
-        {
-            auto* playermove                = reinterpret_cast<playermove_t*>(pmoveRaw);
-            int   footsteps                 = playermove->movevars->footsteps;
-            playermove->movevars->footsteps = 1;
-
-            chain->CallNext(pmoveRaw, iType, flVolume, bIsJump);
-
-            playermove->movevars->footsteps = footsteps;
-        }
+        auto*     movevars  = EngineGetBuildNumber() >= 10152 ? reinterpret_cast<playermove_10152_t*>(pmoveRaw)->movevars : reinterpret_cast<playermove_t*>(pmoveRaw)->movevars;
+        const int footsteps = movevars->footsteps;
+        movevars->footsteps = 1;
+        const ScopeExit restoreFootsteps([=] { movevars->footsteps = footsteps; });
+        chain->CallNext(pmoveRaw, iType, flVolume, bIsJump);
     }
     else
     {
@@ -416,20 +402,19 @@ void OnPlayStepSound(IHookChain<void, playermove_s*, int, float, bool>* chain, v
     }
 }
 
-void OnPlaySoundFX(IHookChain<void, int, float*, int, const char*, float, float, int, int>* chain, void* /*userData*/, int playerindex, float* origin, int type, const char* sound, float vol, float att, int flags, int pitch) noexcept
+void OnPlaySoundFX(IHookChain<void, int, float*, int, const char*, float, float, int, int>* chain, void* /*userData*/, int playerindex, float* origin, int type, const char* sound, float vol, float att, int flags, int pitch)
 {
     if (g_bUseCustomStepSound)
     {
-        int     uiFlags = 0;
-        CString str     = {0};
+        int             uiFlags = 0;
+        CString         str     = {0};
+        const ScopeExit destroyString([&] { str.dtor(); });
         str.assign(sound ? sound : "", sound ? strlen(sound) : 0);
 
         if (ASEXT_CallHook)
         {
             (*ASEXT_CallHook)(g_PlayerMovePlaySoundFXHook, 0, g_engfuncs.pfnPEntityOfEntIndex(g_iRunPlayerMoveIndex)->pvPrivateData, playerindex, origin, type, &str, vol, att, flags, pitch, &uiFlags);
         }
-
-        str.dtor();
 
         if (uiFlags & 1)
             return;

@@ -12,6 +12,7 @@
 #include "serverdef.h"
 #include "fallguys.h"
 #include "physics.h"
+#include "scope_exit.h"
 
 fallguys_bridge::ServerPhysicsSession g_ServerPhysicsSession;
 
@@ -149,14 +150,14 @@ HookHandle g_hPushMoveHook      = kInvalidHookHandle;
 HookHandle g_hPushRotateHook    = kInvalidHookHandle;
 HookHandle g_hWriteMovevarsHook = kInvalidHookHandle;
 
-void OnSV_Physics(IHookChain<void, double>* chain, void* /*userData*/, double frametime) noexcept
+void OnSV_Physics(IHookChain<void, double>* chain, void* /*userData*/, double frametime)
 {
     chain->CallNext(frametime);
 
     gPhysicsManager.EntityEndFrame();
 }
 
-void OnSV_PushEntity(IHookChain<void, edict_s*, const float*, GoldSrcTrace*>* chain, void* /*userData*/, edict_s* ent, const float* push, GoldSrcTrace* outTrace) noexcept
+void OnSV_PushEntity(IHookChain<void, edict_s*, const float*, GoldSrcTrace*>* chain, void* /*userData*/, edict_s* ent, const float* push, GoldSrcTrace* outTrace)
 {
     const vec3_t pushVec(
         push ? push[0] : 0.0f,
@@ -165,6 +166,11 @@ void OnSV_PushEntity(IHookChain<void, edict_s*, const float*, GoldSrcTrace*>* ch
 
     g_bIsPushEntity = true;
     g_PushEntity    = ent;
+    const ScopeExit resetPush([] {
+        g_NumPendingEntities = 0;
+        g_PushEntity         = NULL;
+        g_bIsPushEntity      = false;
+    });
 
     // Here we collect players in NewTouch and add them into pending queue.
     chain->CallNext(ent, push, outTrace);
@@ -245,10 +251,9 @@ void OnSV_PushEntity(IHookChain<void, edict_s*, const float*, GoldSrcTrace*>* ch
                 {
                     g_CurrentSuperPusherPushingVector = pushVec;
                     g_CurrentSuperPusher              = g_PusherEntity;
+                    const ScopeExit resetSuperPusher([] { g_CurrentSuperPusher = NULL; });
 
                     gpGamedllFuncs->dllapi_table->pfnTouch(g_PusherEntity, pPendingEntity);
-
-                    g_CurrentSuperPusher = NULL;
                 }
             }
         }
@@ -263,53 +268,49 @@ void OnSV_PushEntity(IHookChain<void, edict_s*, const float*, GoldSrcTrace*>* ch
             {
                 g_CurrentSuperPusherPushingVector = pushVec;
                 g_CurrentSuperPusher              = g_PusherEntity;
+                const ScopeExit resetSuperPusher([] { g_CurrentSuperPusher = NULL; });
 
                 gpGamedllFuncs->dllapi_table->pfnTouch(g_PusherEntity, pPendingEntity);
-
-                g_CurrentSuperPusher = NULL;
             }
         }
     }
-
-    g_NumPendingEntities = 0;
-    g_PushEntity         = NULL;
-    g_bIsPushEntity      = false;
 }
 
-void OnSV_PushMove(IHookChain<void, edict_s*, float>* chain, void* /*userData*/, edict_s* pusher, float movetime) noexcept
+void OnSV_PushMove(IHookChain<void, edict_s*, float>* chain, void* /*userData*/, edict_s* pusher, float movetime)
 {
     g_bIsPushMove  = true;
     g_PusherEntity = pusher;
 
-    chain->CallNext(pusher, movetime);
+    const ScopeExit resetPush([] {
+        g_PusherEntity = NULL;
+        g_bIsPushMove  = false;
+    });
 
-    g_PusherEntity = NULL;
-    g_bIsPushMove  = false;
+    chain->CallNext(pusher, movetime);
 }
 
-int OnSV_PushRotate(IHookChain<int, edict_s*, float>* chain, void* /*userData*/, edict_s* pusher, float movetime) noexcept
+int OnSV_PushRotate(IHookChain<int, edict_s*, float>* chain, void* /*userData*/, edict_s* pusher, float movetime)
 {
     g_bIsPushRotate = true;
     g_PusherEntity  = pusher;
 
-    const int result = chain->CallNext(pusher, movetime);
+    const ScopeExit resetPush([] {
+        g_PusherEntity  = NULL;
+        g_bIsPushRotate = false;
+    });
 
-    g_PusherEntity  = NULL;
-    g_bIsPushRotate = false;
-
-    return result;
+    return chain->CallNext(pusher, movetime);
 }
 
-void OnSV_WriteMovevarsToClient(IHookChain<void, void*, movevars_s*>* chain, void* /*userData*/, void* message, movevars_s* movevars) noexcept
+void OnSV_WriteMovevarsToClient(IHookChain<void, void*, movevars_s*>* chain, void* /*userData*/, void* message, movevars_s* movevars)
 {
     if (g_bUseCustomStepSound && movevars)
     {
         const int footsteps = movevars->footsteps;
         movevars->footsteps = 0;
+        const ScopeExit restoreFootsteps([=] { movevars->footsteps = footsteps; });
 
         chain->CallNext(message, movevars);
-
-        movevars->footsteps = footsteps;
         return;
     }
 
