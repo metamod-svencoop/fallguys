@@ -5,6 +5,7 @@
 #include <GoldSrcExt/svencoop/server/playermove_ext.h>
 
 #include "scoped_edict_field.h"
+#include "semiclip.h"
 
 #include <cstddef>
 #include <iostream>
@@ -92,8 +93,44 @@ static bool TestScopedEdictField()
     return true;
 }
 
+static bool TestSemiClipPair()
+{
+    struct Object
+    {
+        int semiClip;
+        int pmSemiClip;
+
+        bool IsSemiClipToEntity(int target) const { return semiClip == target; }
+        bool IsPMSemiClipToEntity(int target) const { return pmSemiClip == target; }
+    };
+
+    const Object  regular{2, 0};
+    const Object  movement{0, 2};
+    const Object  unrelated{3, 3};
+    const Object* missing = nullptr;
+    for (auto mode : {SemiClipMode::Collision, SemiClipMode::PlayerMove})
+    {
+        const bool allowPM = mode == SemiClipMode::PlayerMove;
+        if (!IsSemiClipPair(&regular, 1, missing, 2, mode) ||
+            !IsSemiClipPair(missing, 2, &regular, 1, mode) ||
+            !IsSemiClipPair(&unrelated, 2, &regular, 1, mode) ||
+            allowPM != IsSemiClipPair(&movement, 1, missing, 2, mode) ||
+            allowPM != IsSemiClipPair(missing, 2, &movement, 1, mode) ||
+            IsSemiClipPair(missing, 2, &unrelated, 1, mode) ||
+            IsSemiClipPair(missing, 1, missing, 2, mode))
+            return false;
+    }
+    return true;
+}
+
 int main()
 {
+    if (!TestSemiClipPair())
+    {
+        std::cerr << "SemiClip pair filtering failed for a missing object or collision mode.\n";
+        return 1;
+    }
+
     if (!TestScopedEdictField())
     {
         std::cerr << "ScopedEdictField failed to preserve entity state across unwinding or reuse.\n";
