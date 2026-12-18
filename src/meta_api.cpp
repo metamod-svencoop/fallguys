@@ -60,14 +60,14 @@ IMPORT_ASEXT_API_DEFINE();
 
 // Must provide at least one of these..
 static META_FUNCTIONS gMetaFunctionTable = {
-    NULL,               // pfnGetEntityAPI				HL SDK; called before game DLL
-    NULL,               // pfnGetEntityAPI_Post			META; called after game DLL
-    GetEntityAPI2,      // pfnGetEntityAPI2				HL SDK2; called before game DLL
-    GetEntityAPI2_Post, // pfnGetEntityAPI2_Post		META; called after game DLL
-    GetNewDLLFunctions, // pfnGetNewDLLFunctions		HL SDK2; called before game DLL
-    NULL,               // pfnGetNewDLLFunctions_Post	META; called after game DLL
-    GetEngineFunctions, // pfnGetEngineFunctions	META; called before HL engine
-    NULL,               // pfnGetEngineFunctions_Post	META; called after HL engine
+    NULL,                    // pfnGetEntityAPI				HL SDK; called before game DLL
+    NULL,                    // pfnGetEntityAPI_Post			META; called after game DLL
+    GetEntityAPI2,           // pfnGetEntityAPI2				HL SDK2; called before game DLL
+    GetEntityAPI2_Post,      // pfnGetEntityAPI2_Post		META; called after game DLL
+    GetNewDLLFunctions,      // pfnGetNewDLLFunctions		HL SDK2; called before game DLL
+    NULL,                    // pfnGetNewDLLFunctions_Post	META; called after game DLL
+    GetEngineFunctions,      // pfnGetEngineFunctions	META; called before HL engine
+    GetEngineFunctions_Post, // pfnGetEngineFunctions_Post	META; called after HL engine
 };
 
 // Description of plugin

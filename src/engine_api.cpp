@@ -40,6 +40,19 @@
 #include "serverdef.h"
 #include "fallguys.h"
 #include "physics.h"
+#include "unstuck.h"
+
+static void NewTraceHull(const float*, const float* end, int flags, int hull, edict_t* skip, TraceResult*)
+{
+    g_unstuckContext.BeginTrace(skip, flags, hull, end);
+    SET_META_RESULT(MRES_IGNORED);
+}
+
+static void NewTraceHull_Post(const float*, const float*, int, int, edict_t*, TraceResult*)
+{
+    g_unstuckContext.EndTrace();
+    SET_META_RESULT(MRES_IGNORED);
+}
 
 enginefuncs_t meta_engfuncs =
     {
@@ -83,14 +96,14 @@ enginefuncs_t meta_engfuncs =
         NULL, // pfnEmitSound()
         NULL, // pfnEmitAmbientSound()
 
-        NULL, // pfnTraceLine()
-        NULL, // pfnTraceToss()
-        NULL, // pfnTraceMonsterHull()
-        NULL, // pfnTraceHull()
-        NULL, // pfnTraceModel()
-        NULL, // pfnTraceTexture()
-        NULL, // pfnTraceSphere()
-        NULL, // pfnGetAimVector()
+        NULL,         // pfnTraceLine()
+        NULL,         // pfnTraceToss()
+        NULL,         // pfnTraceMonsterHull()
+        NewTraceHull, // pfnTraceHull()
+        NULL,         // pfnTraceModel()
+        NULL,         // pfnTraceTexture()
+        NULL,         // pfnTraceSphere()
+        NULL,         // pfnGetAimVector()
 
         NULL, // pfnServerCommand()
         NULL, // pfnServerExecute()
@@ -253,8 +266,7 @@ enginefuncs_t meta_engfuncs =
         NULL, // pfnEngCheckParm()
 };
 
-C_DLLEXPORT int GetEngineFunctions(enginefuncs_t* pengfuncsFromEngine,
-                                   int*           interfaceVersion)
+static int CopyEngineFunctions(enginefuncs_t* pengfuncsFromEngine, int* interfaceVersion, const enginefuncs_t& hooks)
 {
     if (!pengfuncsFromEngine)
     {
@@ -268,6 +280,18 @@ C_DLLEXPORT int GetEngineFunctions(enginefuncs_t* pengfuncsFromEngine,
         *interfaceVersion = ENGINE_INTERFACE_VERSION;
         return (FALSE);
     }
-    memcpy(pengfuncsFromEngine, &meta_engfuncs, sizeof(enginefuncs_t));
+    memcpy(pengfuncsFromEngine, &hooks, sizeof(enginefuncs_t));
     return TRUE;
+}
+
+C_DLLEXPORT int GetEngineFunctions(enginefuncs_t* functions, int* version)
+{
+    return CopyEngineFunctions(functions, version, meta_engfuncs);
+}
+
+C_DLLEXPORT int GetEngineFunctions_Post(enginefuncs_t* functions, int* version)
+{
+    enginefuncs_t hooks{};
+    hooks.pfnTraceHull = NewTraceHull_Post;
+    return CopyEngineFunctions(functions, version, hooks);
 }
