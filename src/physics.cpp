@@ -12,6 +12,7 @@
 #include "physics.h"
 #include "ehandle.h"
 #include "scope_exit.h"
+#include "semiclip.h"
 
 extern edict_t* r_worldentity;
 extern model_t* r_worldmodel;
@@ -2215,6 +2216,11 @@ bool CPhysicsManager::AddToFullPack(struct entity_state_s* state, int entindex, 
     auto hostObj = GetGameObject(host);
     auto entObj  = GetGameObject(ent);
 
+    if (IsSemiClipPair(entObj, ent, hostObj, host, SemiClipMode::PlayerMove))
+    {
+        state->solid = SOLID_NOT;
+    }
+
     if (hostObj && entObj)
     {
         int hostIndex = hostObj->GetEntIndex();
@@ -2235,14 +2241,6 @@ bool CPhysicsManager::AddToFullPack(struct entity_state_s* state, int entindex, 
             state->renderamt   = semiRenderEffects->renderamt;
             state->rendercolor = semiRenderEffects->rendercolor;
             state->renderfx    = semiRenderEffects->renderfx;
-        }
-
-        if (entObj->IsSemiClipToEntity(host) ||
-            entObj->IsPMSemiClipToEntity(host) ||
-            hostObj->IsSemiClipToEntity(ent) ||
-            hostObj->IsPMSemiClipToEntity(ent))
-        {
-            state->solid = SOLID_NOT;
         }
 
         if (entObj->GetLevelOfDetailFlags() != 0)
@@ -2269,27 +2267,7 @@ bool CPhysicsManager::AddToFullPack(struct entity_state_s* state, int entindex, 
 
 bool CPhysicsManager::ShouldCollide(edict_t* pentTouched, edict_t* pentOther)
 {
-    auto gameObjTouched = GetGameObject(pentTouched);
-
-    if (gameObjTouched)
-    {
-        if (gameObjTouched->IsSemiClipToEntity(pentOther))
-        {
-            return false;
-        }
-
-        auto hostObj = GetGameObject(pentOther);
-
-        if (hostObj)
-        {
-            if (hostObj->IsSemiClipToEntity(pentTouched))
-            {
-                return false;
-            }
-        }
-    }
-
-    return true;
+    return !IsSemiClipPair(GetGameObject(pentTouched), pentTouched, GetGameObject(pentOther), pentOther, SemiClipMode::Collision);
 }
 
 // pmove is declared with the original layout; fields read through it directly
@@ -2298,34 +2276,11 @@ static_assert(offsetof(playermove_t, player_index) == offsetof(playermove_10152_
 
 bool CPhysicsManager::PM_ShouldCollide(int entindex)
 {
-    int playerIndex = pmove->player_index + 1;
+    if (entindex <= 0)
+        return true;
 
-    if (entindex > 0)
-    {
-        auto gameObj = GetGameObject(entindex);
-
-        if (gameObj)
-        {
-            if (gameObj->IsSemiClipToEntity(playerIndex) ||
-                gameObj->IsPMSemiClipToEntity(playerIndex))
-            {
-                return false;
-            }
-
-            auto hostObj = GetGameObject(playerIndex);
-
-            if (hostObj)
-            {
-                if (hostObj->IsSemiClipToEntity(entindex) ||
-                    hostObj->IsPMSemiClipToEntity(entindex))
-                {
-                    return false;
-                }
-            }
-        }
-    }
-
-    return true;
+    const int playerIndex = pmove->player_index + 1;
+    return !IsSemiClipPair(GetGameObject(entindex), entindex, GetGameObject(playerIndex), playerIndex, SemiClipMode::PlayerMove);
 }
 
 /*
