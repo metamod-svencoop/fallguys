@@ -41,6 +41,7 @@
 #include "serverdef.h"
 #include "fallguys.h"
 #include "physics.h"
+#include "unstuck.h"
 
 void NewTouch(edict_t* pentTouched, edict_t* pentOther)
 {
@@ -212,8 +213,22 @@ void NewGameInit_Post(void)
     SET_META_RESULT(MRES_IGNORED);
 }
 
+static void NewClientCommand(edict_t* player)
+{
+    g_unstuckContext.BeginCommand(player, g_engfuncs.pfnCmd_Argv(0));
+    SET_META_RESULT(MRES_IGNORED);
+}
+
+static void NewClientCommand_Post(edict_t*)
+{
+    g_unstuckContext.EndCommand();
+    SET_META_RESULT(MRES_IGNORED);
+}
+
 void NewStartFrame(void)
 {
+    // A host frame abort can skip the matching Post callbacks.
+    g_unstuckContext.Reset();
     gPhysicsManager.EntityStartFrame();
 
     gPhysicsManager.SetGravityAcceleration(sv_gravity->value);
@@ -266,6 +281,7 @@ void NewServerActivate(edict_t* pEdictList, int edictCount, int clientMax)
 
 void NewServerDeactivate()
 {
+    g_unstuckContext.Reset();
     gPhysicsManager.RestoreEntityMoveSizes();
     gPhysicsManager.SetCurrentImpactEntity(NULL, g_vecZero, g_vecZero, 0);
     ++g_mapGeneration;
@@ -348,7 +364,7 @@ static DLL_FUNCTIONS gFunctionTable =
         NULL,                // pfnClientDisconnect
         NULL,                // pfnClientKill
         NULL,                // pfnClientPutInServer
-        NULL,                // pfnClientCommand
+        NewClientCommand,    // pfnClientCommand
         NULL,                // pfnClientUserInfoChanged
         NewServerActivate,   // pfnServerActivate
         NewServerDeactivate, // pfnServerDeactivate
@@ -408,14 +424,14 @@ static DLL_FUNCTIONS gFunctionTable_Post =
         NULL, // pfnRestoreGlobalState
         NULL, // pfnResetGlobalState
 
-        NULL, // pfnClientConnect
-        NULL, // pfnClientDisconnect
-        NULL, // pfnClientKill
-        NULL, // pfnClientPutInServer
-        NULL, // pfnClientCommand
-        NULL, // pfnClientUserInfoChanged
-        NULL, // pfnServerActivate
-        NULL, // pfnServerDeactivate
+        NULL,                  // pfnClientConnect
+        NULL,                  // pfnClientDisconnect
+        NULL,                  // pfnClientKill
+        NULL,                  // pfnClientPutInServer
+        NewClientCommand_Post, // pfnClientCommand
+        NULL,                  // pfnClientUserInfoChanged
+        NULL,                  // pfnServerActivate
+        NULL,                  // pfnServerDeactivate
 
         NULL,                    // pfnPlayerPreThink
         NewPlayerPostThink_Post, // pfnPlayerPostThink

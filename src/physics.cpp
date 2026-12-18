@@ -13,6 +13,7 @@
 #include "ehandle.h"
 #include "scope_exit.h"
 #include "semiclip.h"
+#include "unstuck.h"
 
 extern edict_t* r_worldentity;
 extern model_t* r_worldmodel;
@@ -2267,7 +2268,8 @@ bool CPhysicsManager::AddToFullPack(struct entity_state_s* state, int entindex, 
 
 bool CPhysicsManager::ShouldCollide(edict_t* pentTouched, edict_t* pentOther)
 {
-    return !IsSemiClipPair(GetGameObject(pentTouched), pentTouched, GetGameObject(pentOther), pentOther, SemiClipMode::Collision);
+    const auto mode = g_unstuckContext.Mode(pentTouched, pentOther);
+    return !IsSemiClipPair(GetGameObject(pentTouched), pentTouched, GetGameObject(pentOther), pentOther, mode);
 }
 
 // pmove is declared with the original layout; fields read through it directly

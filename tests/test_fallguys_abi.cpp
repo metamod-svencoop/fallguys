@@ -6,6 +6,7 @@
 
 #include "scoped_edict_field.h"
 #include "semiclip.h"
+#include "unstuck.h"
 
 #include <cstddef>
 #include <iostream>
@@ -123,8 +124,100 @@ static bool TestSemiClipPair()
     return true;
 }
 
+static bool TestUnstuck()
+{
+    UnstuckContext context;
+    edict_t        player{}, bot{}, door{};
+    player.v.flags         = FL_CLIENT;
+    bot.v.flags            = FL_FAKECLIENT;
+    const float standing[] = {16, 16, 72};
+    const float crouched[] = {16, 16, 36};
+    const float other[]    = {0, 0, 0};
+    auto        filtered   = [&] {
+        return context.Mode(&bot, &player) == SemiClipMode::PlayerMove;
+    };
+
+    for (const char* command : {"unstuck", "STUCK", "UnStick"})
+    {
+        context.BeginCommand(&player, command);
+        if (filtered())
+            return false;
+        context.BeginTrace(&player, 0, 1, standing);
+        if (!filtered() || context.Mode(&door, &player) != SemiClipMode::Collision ||
+            context.Mode(&player, &bot) != SemiClipMode::Collision)
+            return false;
+
+        context.BeginTrace(&player, 0, 1, other);
+        if (filtered())
+            return false;
+        context.EndTrace();
+        context.BeginCommand(&player, "say");
+        if (filtered())
+            return false;
+        context.EndCommand();
+        context.BeginCommand(&bot, "stuck");
+        context.BeginTrace(&bot, 0, 1, standing);
+        if (filtered() || context.Mode(&player, &bot) != SemiClipMode::PlayerMove)
+            return false;
+        context.EndTrace();
+        context.EndCommand();
+        if (!filtered())
+            return false;
+        context.EndTrace();
+        if (filtered())
+            return false;
+        context.EndCommand();
+    }
+
+    for (const char* command : {"say", "unstuck_test", "unstuck "})
+    {
+        context.BeginCommand(&player, command);
+        context.BeginTrace(&player, 0, 1, standing);
+        if (filtered())
+            return false;
+        context.EndTrace();
+        context.EndCommand();
+    }
+
+    player.v.flags |= FL_DUCKING;
+    context.BeginCommand(&player, "unstuck");
+    auto checkTrace = [&](edict_t* skip, int flags, int hull, const float* end) {
+        context.BeginTrace(skip, flags, hull, end);
+        const bool result = filtered();
+        context.EndTrace();
+        return result;
+    };
+    if (checkTrace(&bot, 0, 3, crouched) || checkTrace(&player, 1, 3, crouched) ||
+        checkTrace(&player, 0, 1, crouched) || checkTrace(&player, 0, 3, other) ||
+        !checkTrace(&player, 0, 3, crouched))
+        return false;
+
+    context.BeginTrace(&player, 0, 3, crouched);
+    ++player.serialnumber;
+    if (filtered())
+        return false;
+    context.EndTrace();
+    context.EndCommand();
+
+    // An aborted frame can skip both Post hooks.
+    context.BeginCommand(&player, "unstuck");
+    context.BeginTrace(&player, 0, 3, crouched);
+    context.Reset();
+    if (filtered() || checkTrace(&player, 0, 3, crouched))
+        return false;
+    context.EndTrace();
+    context.EndCommand();
+    return !checkTrace(&player, 0, 3, crouched);
+}
+
 int main()
 {
+    if (!TestUnstuck())
+    {
+        std::cerr << "Unexpected collision mode during unstuck command or hull trace.\n";
+        return 1;
+    }
+
     if (!TestSemiClipPair())
     {
         std::cerr << "SemiClip pair filtering failed for a missing object or collision mode.\n";
