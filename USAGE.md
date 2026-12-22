@@ -182,7 +182,9 @@ g_EntityFuncs.SetEntitySemiVisible(pEntity.edict(), 0 );
 
 * semiclip: The collision or phys-interaction (including firebullet, traceline) between EntityA and EntityB will be completely disabled.
 
-* PlayerMove-only-semiclip: Only player movement will be affected. traceline will not be affected.
+* PMSemiClip lets players pass through each other during movement. Bullet and line traces still hit them.
+
+With either setting, a moving brush can still push a player directly. FallGuys skips the extra push from one player to the other if either player has enabled the setting for the pair.
 
 ```angelscript
 
@@ -190,7 +192,7 @@ g_EntityFuncs.SetEntitySemiVisible(pEntity.edict(), 0 );
 
 g_EntityFuncs.SetEntitySemiClip(pEntity.edict(), (1 << (pPlayer.entindex() - 1)) );
 
-//pEntity will become PlayerMove-only-semiclip to "pPlayer". their bullet / traceline / phys-interaction will not be affected.
+//Enable PMSemiClip between pEntity and pPlayer.
 
 g_EntityFuncs.SetEntityPMSemiClip(pEntity.edict(), (1 << (pPlayer.entindex() - 1)) );
 
@@ -202,7 +204,7 @@ g_EntityFuncs.SetEntityPMSemiClip(pEntity.edict(), (1 << (pPlayer.entindex() - 1
 
 g_EntityFuncs.SetEntitySemiClip(pEntity.edict(), (1 << (pPlayer.entindex() - 1)) |  (1 << (pPlayer2.entindex() - 1)) );
 
-//pEntity will become semiclip to "pPlayer" and "pPlayer2". their bullet / traceline / phys-interaction will not be affected.
+//Enable PMSemiClip between pEntity and both players.
 
 g_EntityFuncs.SetEntityPMSemiClip(pEntity.edict(), (1 << (pPlayer.entindex() - 1)) |  (1 << (pPlayer2.entindex() - 1)) );
 

@@ -1,5 +1,8 @@
 #pragma once
 
+#include <iterator>
+#include "semiclip.h"
+
 //For Fall Guys Season 1 compatibility
 extern bool         g_bIsFallGuysSeason1;
 extern unsigned int g_mapGeneration;
@@ -17,6 +20,26 @@ struct PushEntityContext
     edict_t* entity;
     edict_t* pending[512];
     int      count = 0;
+
+    template <typename TObject>
+    bool TryQueue(edict_t* other, const TObject* source, const TObject* target)
+    {
+        if (count >= (int)std::size(pending))
+            return false;
+
+        // A pusher can report a touch even when the pair passes through each other in PM_Move.
+        if (IsSemiClipPair(source, entity, target, other, SemiClipMode::PlayerMove))
+            return false;
+
+        for (int i = 0; i < count; ++i)
+        {
+            if (pending[i] == other)
+                return false;
+        }
+
+        pending[count++] = other;
+        return true;
+    }
 };
 extern PushEntityContext* g_pushEntityContext;
 
