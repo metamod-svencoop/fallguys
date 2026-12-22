@@ -46,26 +46,11 @@
 void NewTouch(edict_t* pentTouched, edict_t* pentOther)
 {
     auto* push = g_pushEntityContext;
-    if (push && pentTouched == push->entity && push->count < (int)_ARRAYSIZE(push->pending))
+    if (push && pentTouched == push->entity && IsEntityPushee(pentTouched) && IsEntityPushee(pentOther))
     {
-        //Player pushes another player
-        if (IsEntityPushee(pentTouched) && IsEntityPushee(pentOther))
-        {
-            //Don't append same entity twice
-            for (int i = 0; i < push->count; ++i)
-            {
-                if (push->pending[i] == pentOther)
-                {
-                    SET_META_RESULT(MRES_IGNORED);
-                    return;
-                }
-            }
-
-            push->pending[push->count++] = pentOther;
-
-            SET_META_RESULT(MRES_HANDLED);
-            return;
-        }
+        const bool queued = push->TryQueue(pentOther, gPhysicsManager.GetGameObject(pentTouched), gPhysicsManager.GetGameObject(pentOther));
+        SET_META_RESULT(queued ? MRES_HANDLED : MRES_IGNORED);
+        return;
     }
 
     if (g_bIsRunPlayerMove)

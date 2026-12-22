@@ -4,6 +4,7 @@
 #include <GoldSrcExt/server_physics_ext.h>
 #include <GoldSrcExt/svencoop/server/playermove_ext.h>
 
+#include "fallguys.h"
 #include "scoped_edict_field.h"
 #include "semiclip.h"
 #include "unstuck.h"
@@ -94,17 +95,19 @@ static bool TestScopedEdictField()
     return true;
 }
 
+template <typename TEntity>
+struct SemiClipObject
+{
+    TEntity semiClip;
+    TEntity pmSemiClip;
+
+    bool IsSemiClipToEntity(TEntity target) const { return semiClip == target; }
+    bool IsPMSemiClipToEntity(TEntity target) const { return pmSemiClip == target; }
+};
+
 static bool TestSemiClipPair()
 {
-    struct Object
-    {
-        int semiClip;
-        int pmSemiClip;
-
-        bool IsSemiClipToEntity(int target) const { return semiClip == target; }
-        bool IsPMSemiClipToEntity(int target) const { return pmSemiClip == target; }
-    };
-
+    using Object = SemiClipObject<int>;
     const Object  regular{2, 0};
     const Object  movement{0, 2};
     const Object  unrelated{3, 3};
@@ -122,6 +125,26 @@ static bool TestSemiClipPair()
             return false;
     }
     return true;
+}
+
+static bool TestChainPush()
+{
+    using Object = SemiClipObject<edict_t*>;
+    edict_t           first{}, second{}, third{};
+    const Object*     missing = nullptr;
+    const Object      movement{nullptr, &second};
+    const Object      regular{&first, nullptr};
+    PushEntityContext push{&first};
+    if (push.TryQueue(&second, &movement, missing) || push.TryQueue(&second, missing, &regular) || push.count != 0)
+        return false;
+
+    push.entity = &second;
+    if (push.TryQueue(&first, missing, &movement) || push.TryQueue(&first, &regular, missing) || push.count != 0)
+        return false;
+
+    // A different contact on the same push can still propagate, once.
+    return push.TryQueue(&third, &regular, missing) && !push.TryQueue(&third, &regular, missing) &&
+        push.count == 1 && push.pending[0] == &third;
 }
 
 static bool TestUnstuck()
@@ -212,6 +235,12 @@ static bool TestUnstuck()
 
 int main()
 {
+    if (!TestChainPush())
+    {
+        std::cerr << "Unexpected propagation of a chain push.\n";
+        return 1;
+    }
+
     if (!TestUnstuck())
     {
         std::cerr << "Unexpected collision mode during unstuck command or hull trace.\n";
