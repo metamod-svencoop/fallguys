@@ -11,6 +11,8 @@ extern unsigned int g_mapGeneration;
 extern bool g_bUseCustomStepSound;
 
 //For SuperPusher Entities
+void RegisterBrushSuperPusherCvar();
+
 extern bool     g_bIsPushPhysics;
 extern bool     g_bIsPushMove;
 extern bool     g_bIsPushRotate;
@@ -18,13 +20,14 @@ extern edict_t* g_PusherEntity;
 struct PushEntityContext
 {
     edict_t* entity;
+    bool     superPusher = false;
     edict_t* pending[512];
     int      count = 0;
 
     template <typename TObject>
     bool TryQueue(edict_t* other, const TObject* source, const TObject* target)
     {
-        if (count >= (int)std::size(pending))
+        if (!superPusher || count >= (int)std::size(pending))
             return false;
 
         // A pusher can report a touch even when the pair passes through each other in PM_Move.

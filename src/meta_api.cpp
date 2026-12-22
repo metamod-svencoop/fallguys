@@ -230,6 +230,7 @@ C_DLLEXPORT int Meta_Attach(PLUG_LOADTIME /* now */,
     LOG_MESSAGE(PLID, "Player move backend: %s", fallguys_bridge::BackendKindName(g_PlayerMoveSession.kind));
 
     LoadFMOD();
+    RegisterBrushSuperPusherCvar();
     InstallEngineHooks();
     InstallServerHooks();
     RegisterAngelScriptMethods();
