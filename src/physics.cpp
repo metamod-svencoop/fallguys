@@ -5228,16 +5228,26 @@ void CPhysicsManager::RemoveAllGameBodies()
     m_maxIndexGameObject = 0;
 }
 
+static cvar_t* g_pBrushSuperPusher = nullptr;
+
+void RegisterBrushSuperPusherCvar()
+{
+    static char   name[]         = "sv_brush_superpusher";
+    static char   defaultValue[] = "0";
+    static cvar_t cvar           = {name, defaultValue, FCVAR_SERVER};
+
+    // Metamod registers a copy. Read the live value from the engine.
+    g_engfuncs.pfnCVarRegister(&cvar);
+    g_pBrushSuperPusher = g_engfuncs.pfnCVarGetPointer(name);
+}
+
 bool CPhysicsManager::IsEntitySuperPusher(edict_t* ent)
 {
-    auto obj = GetGameObject(ent);
-
-    if (obj && obj->IsSuperPusherEnabled())
-    {
+    if (g_pBrushSuperPusher && g_pBrushSuperPusher->value != 0)
         return true;
-    }
 
-    return false;
+    const auto* obj = GetGameObject(ent);
+    return obj && obj->IsSuperPusherEnabled();
 }
 
 void CGameObject::StartFrame(btDiscreteDynamicsWorld* world)

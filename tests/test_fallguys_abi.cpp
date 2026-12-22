@@ -134,7 +134,11 @@ static bool TestChainPush()
     const Object*     missing = nullptr;
     const Object      movement{nullptr, &second};
     const Object      regular{&first, nullptr};
-    PushEntityContext push{&first};
+    PushEntityContext ordinary{&first};
+    if (ordinary.TryQueue(&second, missing, missing) || ordinary.count != 0)
+        return false;
+
+    PushEntityContext push{&first, true};
     if (push.TryQueue(&second, &movement, missing) || push.TryQueue(&second, missing, &regular) || push.count != 0)
         return false;
 

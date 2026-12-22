@@ -30,7 +30,14 @@ g_EngineFuncs.SetGroupTrace(groupMask, groupOp);
 g_EntityFuncs.SetEntitySuperPusher(self.edict(), true);
 ```
 
-* Players and monsters will be pushed backward along with another players who is trying to block **Super Pusher**.
+* A **Super Pusher** can push a player or monster into another and move both. SemiClip and PMSemiClip still prevent the push from spreading between the pair.
+
+The server cvar `sv_brush_superpusher` takes effect on the next push.
+
+| Value | Moving and rotating brushes |
+| --- | --- |
+| `0` (default) | Only brushes marked as Super Pushers can propagate a push. Other brushes can still push entities directly. |
+| `1` | All brushes act as Super Pushers, including their touch callbacks. Switching back to `0` restores the per-entity settings. |
 
 * `void Touch( CBaseEntity@ pOther )` will get called when **Super Pusher** impacts or hits any player or monster positively.
 

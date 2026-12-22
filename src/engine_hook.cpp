@@ -185,7 +185,9 @@ void OnSV_PushEntity(IHookChain<void, edict_s*, const float*, GoldSrcTrace*>* ch
         push ? push[1] : 0.0f,
         push ? push[2] : 0.0f);
 
-    PushEntityContext context{ent};
+    // Use one decision for all contacts and callbacks in this brush move.
+    const bool        superPusher = (g_bIsPushMove || g_bIsPushRotate) && gPhysicsManager.IsEntitySuperPusher(g_PusherEntity);
+    PushEntityContext context{ent, superPusher};
     const ScopeExit   restorePush([previous = g_pushEntityContext] { g_pushEntityContext = previous; });
     g_pushEntityContext = &context;
 
@@ -209,8 +211,7 @@ void OnSV_PushEntity(IHookChain<void, edict_s*, const float*, GoldSrcTrace*>* ch
     }
 
     // Commit the transaction
-    if ((g_bIsPushMove || g_bIsPushRotate) &&
-        gPhysicsManager.IsEntitySuperPusher(g_PusherEntity))
+    if (context.superPusher)
     {
         for (int i = 0; i < context.count; ++i)
         {

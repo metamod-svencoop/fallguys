@@ -54,14 +54,17 @@ bool IsEntitySolidPusher(edict_t* ent)
     return ent->v.solid == SOLID_BSP && ent->v.movetype == MOVETYPE_PUSH;
 }
 
+static constexpr int kSuperPusherSequence         = 114514;
+static constexpr int kFlexibleSuperPusherSequence = 114515;
+
 bool Legacy_IsEntitySuperPusher(edict_t* ent)
 {
-    return ent && (ent->v.sequence >= 114514 || ent->v.sequence <= 114515);
+    return ent && (ent->v.sequence == kSuperPusherSequence || Legacy_IsEntitySuperPusherFlexible(ent));
 }
 
 bool Legacy_IsEntitySuperPusherFlexible(edict_t* ent)
 {
-    return ent && ent->v.sequence == 114515;
+    return ent && ent->v.sequence == kFlexibleSuperPusherSequence;
 }
 
 bool Legacy_IsEntitySuperRotator(edict_t* ent)
