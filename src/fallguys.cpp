@@ -53,6 +53,7 @@ bool IsEntitySolidPusher(edict_t* ent)
 
 static constexpr int kSuperPusherSequence         = 114514;
 static constexpr int kFlexibleSuperPusherSequence = 114515;
+static constexpr int kSuperRotatorSequence        = 114516;
 
 bool Legacy_IsEntitySuperPusher(edict_t* ent)
 {
@@ -66,7 +67,7 @@ bool Legacy_IsEntitySuperPusherFlexible(edict_t* ent)
 
 bool Legacy_IsEntitySuperRotator(edict_t* ent)
 {
-    return ent && ent->v.sequence == 114516;
+    return ent && ent->v.sequence == kSuperRotatorSequence;
 }
 
 bool IsEntityPushee(edict_t* ent)

@@ -206,7 +206,7 @@ void OnSV_PushEntity(IHookChain<void, edict_s*, const float*, GoldSrcTrace*>* ch
     }
 
     // Add me into pending queue at final stage to commit the SuperPusher touch callback
-    if (context.count < (int)_ARRAYSIZE(context.pending))
+    if (!context.IsFull())
     {
         context.pending[context.count++] = ent;
     }
