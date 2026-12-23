@@ -8,6 +8,7 @@
 #include <com_model.h>
 #include <pm_movevars.h>
 
+#include "brush_push.h"
 #include "enginedef.h"
 #include "serverdef.h"
 #include "fallguys.h"
@@ -186,7 +187,7 @@ void OnSV_PushEntity(IHookChain<void, edict_s*, const float*, GoldSrcTrace*>* ch
         push ? push[2] : 0.0f);
 
     // Use one decision for all contacts and callbacks in this brush move.
-    const bool        superPusher = ScopedBrushPush::IsActive() && gPhysicsManager.IsEntitySuperPusher(g_PusherEntity);
+    const bool        superPusher = g_brushPushContext.IsActive() && gPhysicsManager.IsEntitySuperPusher(g_PusherEntity);
     PushEntityContext context{ent, superPusher};
     const ScopeExit   restorePush([previous = g_pushEntityContext] { g_pushEntityContext = previous; });
     g_pushEntityContext = &context;

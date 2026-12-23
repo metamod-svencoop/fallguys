@@ -13,65 +13,7 @@ extern bool g_bUseCustomStepSound;
 //For SuperPusher Entities
 void RegisterBrushSuperPusherCvar();
 
-extern bool     g_bIsPushPhysics;
-inline edict_t* g_PusherEntity = nullptr;
-
-// SV_PushMove and SV_PushRotate also test positions outside SV_PushEntity.
-class ScopedBrushPush
-{
-    struct State
-    {
-        bool         active;
-        unsigned int traceDepth;
-    };
-
-    static inline State current{};
-    State               previous       = current;
-    edict_t*            previousPusher = g_PusherEntity;
-
-    static bool IsPlayer(const edict_t* ent)
-    {
-        return ent && !ent->free && (ent->v.flags & (FL_CLIENT | FL_FAKECLIENT));
-    }
-
-public:
-    explicit ScopedBrushPush(edict_t* pusher)
-    {
-        current        = {true, 0};
-        g_PusherEntity = pusher;
-    }
-
-    ScopedBrushPush(const ScopedBrushPush&)            = delete;
-    ScopedBrushPush& operator=(const ScopedBrushPush&) = delete;
-
-    ~ScopedBrushPush()
-    {
-        current        = previous;
-        g_PusherEntity = previousPusher;
-    }
-
-    static bool IsActive() { return current.active; }
-
-    // Game DLL traces issued by Touch or Blocked must still hit players.
-    static void BeginTrace()
-    {
-        if (current.active)
-            ++current.traceDepth;
-    }
-
-    static void EndTrace()
-    {
-        if (current.traceDepth)
-            --current.traceDepth;
-    }
-
-    static SemiClipMode Mode(const edict_t* touched, const edict_t* other)
-    {
-        if (current.active && !current.traceDepth && touched != other && IsPlayer(touched) && IsPlayer(other))
-            return SemiClipMode::PlayerMove;
-        return SemiClipMode::Collision;
-    }
-};
+extern bool g_bIsPushPhysics;
 
 struct PushEntityContext
 {
@@ -87,7 +29,7 @@ struct PushEntityContext
             return false;
 
         // A pusher can report a touch even when the pair passes through each other in PM_Move.
-        if (IsSemiClipPair(source, entity, target, other, SemiClipMode::PlayerMove))
+        if (IsSemiClipPair(source, entity, target, other, SemiClipMode::IncludePMSemiClip))
             return false;
 
         for (int i = 0; i < count; ++i)

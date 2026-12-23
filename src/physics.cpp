@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cstddef>
 
+#include "brush_push.h"
 #include "enginedef.h"
 #include "serverdef.h"
 #include "fallguys.h"
@@ -2217,7 +2218,7 @@ bool CPhysicsManager::AddToFullPack(struct entity_state_s* state, int entindex, 
     auto hostObj = GetGameObject(host);
     auto entObj  = GetGameObject(ent);
 
-    if (IsSemiClipPair(entObj, ent, hostObj, host, SemiClipMode::PlayerMove))
+    if (IsSemiClipPair(entObj, ent, hostObj, host, SemiClipMode::IncludePMSemiClip))
     {
         state->solid = SOLID_NOT;
     }
@@ -2268,9 +2269,9 @@ bool CPhysicsManager::AddToFullPack(struct entity_state_s* state, int entindex, 
 
 bool CPhysicsManager::ShouldCollide(edict_t* pentTouched, edict_t* pentOther)
 {
-    auto mode = ScopedBrushPush::Mode(pentTouched, pentOther);
-    if (mode == SemiClipMode::Collision)
-        mode = g_unstuckContext.Mode(pentTouched, pentOther);
+    const bool includePMSemiClip = g_brushPushContext.AppliesPMSemiClip(pentTouched, pentOther) ||
+        g_unstuckContext.AppliesPMSemiClip(pentTouched, pentOther);
+    const auto mode = includePMSemiClip ? SemiClipMode::IncludePMSemiClip : SemiClipMode::SemiClipOnly;
     return !IsSemiClipPair(GetGameObject(pentTouched), pentTouched, GetGameObject(pentOther), pentOther, mode);
 }
 
@@ -2284,7 +2285,7 @@ bool CPhysicsManager::PM_ShouldCollide(int entindex)
         return true;
 
     const int playerIndex = pmove->player_index + 1;
-    return !IsSemiClipPair(GetGameObject(entindex), entindex, GetGameObject(playerIndex), playerIndex, SemiClipMode::PlayerMove);
+    return !IsSemiClipPair(GetGameObject(entindex), entindex, GetGameObject(playerIndex), playerIndex, SemiClipMode::IncludePMSemiClip);
 }
 
 /*

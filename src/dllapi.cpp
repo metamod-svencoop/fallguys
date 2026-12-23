@@ -37,6 +37,7 @@
 #include <cl_entity.h>
 #include <entity_state.h>
 
+#include "brush_push.h"
 #include "enginedef.h"
 #include "serverdef.h"
 #include "fallguys.h"

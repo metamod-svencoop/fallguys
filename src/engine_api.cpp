@@ -36,17 +36,19 @@
 
 #include <meta_api.h>
 
+#include "brush_push.h"
 #include "enginedef.h"
 #include "serverdef.h"
 #include "fallguys.h"
 #include "physics.h"
 #include "unstuck.h"
 
+// Suspend the brush push rule while the game DLL traces.
 // The engine's own pusher traces do not go through the game DLL's enginefuncs.
 template <typename Result, typename... Args>
 static Result NewTrace(Args...)
 {
-    ScopedBrushPush::BeginTrace();
+    g_brushPushContext.BeginGameTrace();
     SET_META_RESULT(MRES_IGNORED);
     return Result();
 }
@@ -54,14 +56,14 @@ static Result NewTrace(Args...)
 template <typename Result, typename... Args>
 static Result NewTrace_Post(Args...)
 {
-    ScopedBrushPush::EndTrace();
+    g_brushPushContext.EndGameTrace();
     SET_META_RESULT(MRES_IGNORED);
     return Result();
 }
 
 static void NewTraceHull(const float*, const float* end, int flags, int hull, edict_t* skip, TraceResult*)
 {
-    ScopedBrushPush::BeginTrace();
+    g_brushPushContext.BeginGameTrace();
     g_unstuckContext.BeginTrace(skip, flags, hull, end);
     SET_META_RESULT(MRES_IGNORED);
 }
@@ -69,7 +71,7 @@ static void NewTraceHull(const float*, const float* end, int flags, int hull, ed
 static void NewTraceHull_Post(const float*, const float*, int, int, edict_t*, TraceResult*)
 {
     g_unstuckContext.EndTrace();
-    ScopedBrushPush::EndTrace();
+    g_brushPushContext.EndGameTrace();
     SET_META_RESULT(MRES_IGNORED);
 }
 
