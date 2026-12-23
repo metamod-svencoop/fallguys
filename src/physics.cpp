@@ -2268,7 +2268,9 @@ bool CPhysicsManager::AddToFullPack(struct entity_state_s* state, int entindex, 
 
 bool CPhysicsManager::ShouldCollide(edict_t* pentTouched, edict_t* pentOther)
 {
-    const auto mode = g_unstuckContext.Mode(pentTouched, pentOther);
+    auto mode = ScopedBrushPush::Mode(pentTouched, pentOther);
+    if (mode == SemiClipMode::Collision)
+        mode = g_unstuckContext.Mode(pentTouched, pentOther);
     return !IsSemiClipPair(GetGameObject(pentTouched), pentTouched, GetGameObject(pentOther), pentOther, mode);
 }
 

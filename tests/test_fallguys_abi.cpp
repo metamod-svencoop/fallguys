@@ -151,6 +151,72 @@ static bool TestChainPush()
         push.count == 1 && push.pending[0] == &third;
 }
 
+static bool TestBrushPushSemiClip()
+{
+    using Object = SemiClipObject<edict_t*>;
+    edict_t train{}, door{}, rider{}, jumper{}, monster{};
+    rider.v.flags         = FL_CLIENT | FL_ONGROUND;
+    rider.v.groundentity  = &train;
+    jumper.v.flags        = FL_CLIENT | FL_ONGROUND;
+    jumper.v.groundentity = &train;
+    monster.v.flags       = FL_MONSTER;
+    const Object riderClip{nullptr, &jumper};
+    const Object jumperClip{nullptr, &rider};
+    const Object regular{&jumper, nullptr};
+    const Object unfiltered{};
+    const auto   ignores = [&](const Object& first, const Object& second) {
+        return IsSemiClipPair(&first, &rider, &second, &jumper, ScopedBrushPush::Mode(&rider, &jumper));
+    };
+
+    if (ignores(riderClip, jumperClip))
+        return false;
+
+    {
+        const ScopedBrushPush push(&train);
+        // Position checks also run outside SV_PushEntity, including just after a rider jumps.
+        if (!ignores(riderClip, jumperClip) || ignores(unfiltered, unfiltered))
+            return false;
+        jumper.v.flags &= ~FL_ONGROUND;
+        if (!ignores(riderClip, jumperClip) || !ignores(riderClip, unfiltered) || !ignores(unfiltered, jumperClip))
+            return false;
+        jumper.v.flags = FL_FAKECLIENT;
+        if (ScopedBrushPush::Mode(&jumper, &rider) != SemiClipMode::PlayerMove)
+            return false;
+        if (ScopedBrushPush::Mode(&train, &rider) != SemiClipMode::Collision ||
+            ScopedBrushPush::Mode(&rider, &door) != SemiClipMode::Collision ||
+            ScopedBrushPush::Mode(&monster, &rider) != SemiClipMode::Collision ||
+            ScopedBrushPush::Mode(&rider, &rider) != SemiClipMode::Collision ||
+            ScopedBrushPush::Mode(&rider, nullptr) != SemiClipMode::Collision)
+            return false;
+
+        // A touch callback can trace a shot, run another brush move and then resume the shot.
+        ScopedBrushPush::BeginTrace();
+        ScopedBrushPush::BeginTrace();
+        ScopedBrushPush::EndTrace();
+        if (ignores(riderClip, jumperClip) || !ignores(regular, unfiltered))
+            return false;
+        struct FrameAbort
+        {};
+        try
+        {
+            const ScopedBrushPush nested(&door);
+            if (!ignores(riderClip, jumperClip) || g_PusherEntity != &door)
+                return false;
+            ScopedBrushPush::BeginTrace();
+            throw FrameAbort{}; // The aborted trace has no matching Post hook.
+        }
+        catch (const FrameAbort&)
+        {
+            if (ignores(riderClip, jumperClip) || g_PusherEntity != &train)
+                return false;
+        }
+        ScopedBrushPush::EndTrace();
+        if (!ignores(riderClip, jumperClip))
+            return false;
+    }
+    return !ignores(riderClip, jumperClip) && !g_PusherEntity;
+}
+
 static bool TestUnstuck()
 {
     UnstuckContext context;
@@ -239,6 +305,12 @@ static bool TestUnstuck()
 
 int main()
 {
+    if (!TestBrushPushSemiClip())
+    {
+        std::cerr << "Unexpected player collision during a brush push or nested trace.\n";
+        return 1;
+    }
+
     if (!TestChainPush())
     {
         std::cerr << "Unexpected propagation of a chain push.\n";

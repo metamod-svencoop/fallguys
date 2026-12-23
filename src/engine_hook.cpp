@@ -186,7 +186,7 @@ void OnSV_PushEntity(IHookChain<void, edict_s*, const float*, GoldSrcTrace*>* ch
         push ? push[2] : 0.0f);
 
     // Use one decision for all contacts and callbacks in this brush move.
-    const bool        superPusher = (g_bIsPushMove || g_bIsPushRotate) && gPhysicsManager.IsEntitySuperPusher(g_PusherEntity);
+    const bool        superPusher = ScopedBrushPush::IsActive() && gPhysicsManager.IsEntitySuperPusher(g_PusherEntity);
     PushEntityContext context{ent, superPusher};
     const ScopeExit   restorePush([previous = g_pushEntityContext] { g_pushEntityContext = previous; });
     g_pushEntityContext = &context;
@@ -287,25 +287,13 @@ void OnSV_PushEntity(IHookChain<void, edict_s*, const float*, GoldSrcTrace*>* ch
 
 void OnSV_PushMove(IHookChain<void, edict_s*, float>* chain, void* /*userData*/, edict_s* pusher, float movetime)
 {
-    const ScopeExit restorePush([previousPusher = g_PusherEntity, previousPushMove = g_bIsPushMove] {
-        g_PusherEntity = previousPusher;
-        g_bIsPushMove  = previousPushMove;
-    });
-    g_bIsPushMove  = true;
-    g_PusherEntity = pusher;
-
+    const ScopedBrushPush push(pusher);
     chain->CallNext(pusher, movetime);
 }
 
 int OnSV_PushRotate(IHookChain<int, edict_s*, float>* chain, void* /*userData*/, edict_s* pusher, float movetime)
 {
-    const ScopeExit restorePush([previousPusher = g_PusherEntity, previousPushRotate = g_bIsPushRotate] {
-        g_PusherEntity  = previousPusher;
-        g_bIsPushRotate = previousPushRotate;
-    });
-    g_bIsPushRotate = true;
-    g_PusherEntity  = pusher;
-
+    const ScopedBrushPush push(pusher);
     return chain->CallNext(pusher, movetime);
 }
 
