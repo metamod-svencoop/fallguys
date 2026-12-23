@@ -191,7 +191,7 @@ g_EntityFuncs.SetEntitySemiVisible(pEntity.edict(), 0 );
 
 * PMSemiClip lets players pass through each other during movement. Bullet and line traces still hit them.
 
-With either setting, a moving brush can still push a player directly. FallGuys skips the extra push from one player to the other if either player has enabled the setting for the pair.
+With either setting, a moving or rotating brush can still push each player directly. If either player enables the setting for the pair, they won't push each other or block a train just by overlapping, even when one jumps. Actual obstacles can still cause crush damage.
 
 ```angelscript
 

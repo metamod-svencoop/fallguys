@@ -36,14 +36,34 @@
 
 #include <meta_api.h>
 
+#include "brush_push.h"
 #include "enginedef.h"
 #include "serverdef.h"
 #include "fallguys.h"
 #include "physics.h"
 #include "unstuck.h"
 
+// Suspend the brush push rule while the game DLL traces.
+// The engine's own pusher traces do not go through the game DLL's enginefuncs.
+template <typename Result, typename... Args>
+static Result NewTrace(Args...)
+{
+    g_brushPushContext.BeginGameTrace();
+    SET_META_RESULT(MRES_IGNORED);
+    return Result();
+}
+
+template <typename Result, typename... Args>
+static Result NewTrace_Post(Args...)
+{
+    g_brushPushContext.EndGameTrace();
+    SET_META_RESULT(MRES_IGNORED);
+    return Result();
+}
+
 static void NewTraceHull(const float*, const float* end, int flags, int hull, edict_t* skip, TraceResult*)
 {
+    g_brushPushContext.BeginGameTrace();
     g_unstuckContext.BeginTrace(skip, flags, hull, end);
     SET_META_RESULT(MRES_IGNORED);
 }
@@ -51,6 +71,7 @@ static void NewTraceHull(const float*, const float* end, int flags, int hull, ed
 static void NewTraceHull_Post(const float*, const float*, int, int, edict_t*, TraceResult*)
 {
     g_unstuckContext.EndTrace();
+    g_brushPushContext.EndGameTrace();
     SET_META_RESULT(MRES_IGNORED);
 }
 
@@ -96,14 +117,14 @@ enginefuncs_t meta_engfuncs =
         NULL, // pfnEmitSound()
         NULL, // pfnEmitAmbientSound()
 
-        NULL,         // pfnTraceLine()
-        NULL,         // pfnTraceToss()
-        NULL,         // pfnTraceMonsterHull()
+        NewTrace,     // pfnTraceLine()
+        NewTrace,     // pfnTraceToss()
+        NewTrace,     // pfnTraceMonsterHull()
         NewTraceHull, // pfnTraceHull()
         NULL,         // pfnTraceModel()
         NULL,         // pfnTraceTexture()
-        NULL,         // pfnTraceSphere()
-        NULL,         // pfnGetAimVector()
+        NewTrace,     // pfnTraceSphere()
+        NewTrace,     // pfnGetAimVector()
 
         NULL, // pfnServerCommand()
         NULL, // pfnServerExecute()
@@ -292,6 +313,11 @@ C_DLLEXPORT int GetEngineFunctions(enginefuncs_t* functions, int* version)
 C_DLLEXPORT int GetEngineFunctions_Post(enginefuncs_t* functions, int* version)
 {
     enginefuncs_t hooks{};
-    hooks.pfnTraceHull = NewTraceHull_Post;
+    hooks.pfnTraceLine        = NewTrace_Post;
+    hooks.pfnTraceToss        = NewTrace_Post;
+    hooks.pfnTraceMonsterHull = NewTrace_Post;
+    hooks.pfnTraceHull        = NewTraceHull_Post;
+    hooks.pfnTraceSphere      = NewTrace_Post;
+    hooks.pfnGetAimVector     = NewTrace_Post;
     return CopyEngineFunctions(functions, version, hooks);
 }

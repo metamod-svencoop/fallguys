@@ -4,6 +4,7 @@
 #include <GoldSrcExt/server_physics_ext.h>
 #include <GoldSrcExt/svencoop/server/playermove_ext.h>
 
+#include "brush_push.h"
 #include "fallguys.h"
 #include "scoped_edict_field.h"
 #include "semiclip.h"
@@ -112,9 +113,9 @@ static bool TestSemiClipPair()
     const Object  movement{0, 2};
     const Object  unrelated{3, 3};
     const Object* missing = nullptr;
-    for (auto mode : {SemiClipMode::Collision, SemiClipMode::PlayerMove})
+    for (auto mode : {SemiClipMode::SemiClipOnly, SemiClipMode::IncludePMSemiClip})
     {
-        const bool allowPM = mode == SemiClipMode::PlayerMove;
+        const bool allowPM = mode == SemiClipMode::IncludePMSemiClip;
         if (!IsSemiClipPair(&regular, 1, missing, 2, mode) ||
             !IsSemiClipPair(missing, 2, &regular, 1, mode) ||
             !IsSemiClipPair(&unrelated, 2, &regular, 1, mode) ||
@@ -151,6 +152,74 @@ static bool TestChainPush()
         push.count == 1 && push.pending[0] == &third;
 }
 
+static bool TestBrushPushSemiClip()
+{
+    using Object = SemiClipObject<edict_t*>;
+    edict_t train{}, door{}, rider{}, jumper{}, monster{};
+    rider.v.flags         = FL_CLIENT | FL_ONGROUND;
+    rider.v.groundentity  = &train;
+    jumper.v.flags        = FL_CLIENT | FL_ONGROUND;
+    jumper.v.groundentity = &train;
+    monster.v.flags       = FL_MONSTER;
+    const Object riderClip{nullptr, &jumper};
+    const Object jumperClip{nullptr, &rider};
+    const Object regular{&jumper, nullptr};
+    const Object unfiltered{};
+    const auto   ignores = [&](const Object& first, const Object& second) {
+        const bool includePMSemiClip = g_brushPushContext.AppliesPMSemiClip(&rider, &jumper);
+        const auto mode              = includePMSemiClip ? SemiClipMode::IncludePMSemiClip : SemiClipMode::SemiClipOnly;
+        return IsSemiClipPair(&first, &rider, &second, &jumper, mode);
+    };
+
+    if (ignores(riderClip, jumperClip))
+        return false;
+
+    {
+        const ScopedBrushPush push(&train);
+        // Position checks also run outside SV_PushEntity, including just after a rider jumps.
+        if (!ignores(riderClip, jumperClip) || ignores(unfiltered, unfiltered))
+            return false;
+        jumper.v.flags &= ~FL_ONGROUND;
+        if (!ignores(riderClip, jumperClip) || !ignores(riderClip, unfiltered) || !ignores(unfiltered, jumperClip))
+            return false;
+        jumper.v.flags = FL_FAKECLIENT;
+        if (!g_brushPushContext.AppliesPMSemiClip(&jumper, &rider))
+            return false;
+        if (g_brushPushContext.AppliesPMSemiClip(&train, &rider) ||
+            g_brushPushContext.AppliesPMSemiClip(&rider, &door) ||
+            g_brushPushContext.AppliesPMSemiClip(&monster, &rider) ||
+            g_brushPushContext.AppliesPMSemiClip(&rider, &rider) ||
+            g_brushPushContext.AppliesPMSemiClip(&rider, nullptr))
+            return false;
+
+        // A touch callback can trace a shot, run another brush move and then resume the shot.
+        g_brushPushContext.BeginGameTrace();
+        g_brushPushContext.BeginGameTrace();
+        g_brushPushContext.EndGameTrace();
+        if (ignores(riderClip, jumperClip) || !ignores(regular, unfiltered))
+            return false;
+        struct FrameAbort
+        {};
+        try
+        {
+            const ScopedBrushPush nested(&door);
+            if (!ignores(riderClip, jumperClip) || g_PusherEntity != &door)
+                return false;
+            g_brushPushContext.BeginGameTrace();
+            throw FrameAbort{}; // The aborted trace has no matching Post hook.
+        }
+        catch (const FrameAbort&)
+        {
+            if (ignores(riderClip, jumperClip) || g_PusherEntity != &train)
+                return false;
+        }
+        g_brushPushContext.EndGameTrace();
+        if (!ignores(riderClip, jumperClip))
+            return false;
+    }
+    return !ignores(riderClip, jumperClip) && !g_PusherEntity;
+}
+
 static bool TestUnstuck()
 {
     UnstuckContext context;
@@ -161,7 +230,7 @@ static bool TestUnstuck()
     const float crouched[] = {16, 16, 36};
     const float other[]    = {0, 0, 0};
     auto        filtered   = [&] {
-        return context.Mode(&bot, &player) == SemiClipMode::PlayerMove;
+        return context.AppliesPMSemiClip(&bot, &player);
     };
 
     for (const char* command : {"unstuck", "STUCK", "UnStick"})
@@ -170,8 +239,8 @@ static bool TestUnstuck()
         if (filtered())
             return false;
         context.BeginTrace(&player, 0, 1, standing);
-        if (!filtered() || context.Mode(&door, &player) != SemiClipMode::Collision ||
-            context.Mode(&player, &bot) != SemiClipMode::Collision)
+        if (!filtered() || context.AppliesPMSemiClip(&door, &player) ||
+            context.AppliesPMSemiClip(&player, &bot))
             return false;
 
         context.BeginTrace(&player, 0, 1, other);
@@ -184,7 +253,7 @@ static bool TestUnstuck()
         context.EndCommand();
         context.BeginCommand(&bot, "stuck");
         context.BeginTrace(&bot, 0, 1, standing);
-        if (filtered() || context.Mode(&player, &bot) != SemiClipMode::PlayerMove)
+        if (filtered() || !context.AppliesPMSemiClip(&player, &bot))
             return false;
         context.EndTrace();
         context.EndCommand();
@@ -239,6 +308,12 @@ static bool TestUnstuck()
 
 int main()
 {
+    if (!TestBrushPushSemiClip())
+    {
+        std::cerr << "Unexpected player collision during a brush push or nested trace.\n";
+        return 1;
+    }
+
     if (!TestChainPush())
     {
         std::cerr << "Unexpected propagation of a chain push.\n";

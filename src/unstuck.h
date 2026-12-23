@@ -76,12 +76,10 @@ public:
             scopes.pop();
     }
 
-    SemiClipMode Mode(const edict_t* touched, const edict_t* other) const
+    bool AppliesPMSemiClip(const edict_t* touched, const edict_t* other) const
     {
-        if (current.tracing && current.player == other && !other->free && current.serial == other->serialnumber &&
-            touched && !touched->free && touched != other && (touched->v.flags & (FL_CLIENT | FL_FAKECLIENT)))
-            return SemiClipMode::PlayerMove;
-        return SemiClipMode::Collision;
+        return current.tracing && current.player == other && !other->free && current.serial == other->serialnumber &&
+            touched != other && IsPlayerEntity(touched);
     }
 };
 

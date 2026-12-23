@@ -16,9 +16,6 @@ bool g_bUseCustomStepSound = false;
 
 //For SuperPusher Entities
 bool               g_bIsPushPhysics    = false;
-bool               g_bIsPushMove       = false;
-bool               g_bIsPushRotate     = false;
-edict_t*           g_PusherEntity      = NULL;
 PushEntityContext* g_pushEntityContext = nullptr;
 
 edict_t* g_CurrentSuperPusher              = NULL;
