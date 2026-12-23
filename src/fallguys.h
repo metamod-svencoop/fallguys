@@ -1,6 +1,5 @@
 #pragma once
 
-#include <iterator>
 #include "semiclip.h"
 
 //For Fall Guys Season 1 compatibility
@@ -17,15 +16,19 @@ extern bool g_bIsPushPhysics;
 
 struct PushEntityContext
 {
+    static constexpr int kMaxPendingEntities = 512;
+
     edict_t* entity;
     bool     superPusher = false;
-    edict_t* pending[512];
+    edict_t* pending[kMaxPendingEntities];
     int      count = 0;
+
+    bool IsFull() const { return count >= kMaxPendingEntities; }
 
     template <typename TObject>
     bool TryQueue(edict_t* other, const TObject* source, const TObject* target)
     {
-        if (!superPusher || count >= (int)std::size(pending))
+        if (!superPusher || IsFull())
             return false;
 
         // A pusher can report a touch even when the pair passes through each other in PM_Move.

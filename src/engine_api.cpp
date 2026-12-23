@@ -37,10 +37,6 @@
 #include <meta_api.h>
 
 #include "brush_push.h"
-#include "enginedef.h"
-#include "serverdef.h"
-#include "fallguys.h"
-#include "physics.h"
 #include "unstuck.h"
 
 // Suspend the brush push rule while the game DLL traces.
